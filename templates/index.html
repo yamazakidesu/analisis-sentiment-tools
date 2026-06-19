@@ -1,0 +1,1123 @@
+<!-- templates/index.html -->
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SentiScope — Dashboard Analisis Sentimen</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+  <style>
+    /* ─── Design Tokens — Dark (default) ───────────────── */
+    :root {
+      --bg:        #0f1117;
+      --surface:   #181c27;
+      --surface2:  #1e2435;
+      --border:    #252c40;
+      --accent:    #6c8ef7;
+      --accent2:   #a78bfa;
+      --pos:       #34d399;
+      --neg:       #f87171;
+      --neu:       #fbbf24;
+      --text:      #e8eaf0;
+      --muted:     #7c87a0;
+      --sidebar-w: 240px;
+      --radius:    12px;
+    }
+
+    /* ─── Light Mode Tokens ─────────────────────────────── */
+    html.light {
+      --bg:       #f0f2f8;
+      --surface:  #ffffff;
+      --surface2: #f5f6fb;
+      --border:   #dde1f0;
+      --accent:   #4a72f5;
+      --accent2:  #7c5cdb;
+      --pos:      #059669;
+      --neg:      #dc2626;
+      --neu:      #d97706;
+      --text:     #1a1f36;
+      --muted:    #6b7280;
+    }
+
+    /* ─── Method Selector ──────────────────────────────── */
+    .method-selector {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .method-card {
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 14px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      text-align: center;
+      user-select: none;
+      position: relative;
+    }
+    .method-card:hover { border-color: var(--accent); background: rgba(108,142,247,0.04); }
+    .method-card.selected {
+      border-color: var(--accent);
+      background: rgba(108,142,247,0.09);
+    }
+    .method-card .check {
+      position: absolute;
+      top: 10px; right: 10px;
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border);
+      background: var(--surface2);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px;
+      transition: all 0.15s;
+    }
+    .method-card.selected .check {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .method-card .method-icon { font-size: 1.5rem; margin-bottom: 6px; }
+    .method-card .method-name { font-weight: 600; font-size: 0.88rem; margin-bottom: 3px; }
+    .method-card .method-desc { font-size: 0.72rem; color: var(--muted); line-height: 1.4; }
+
+    /* ─── Theme Toggle Button ───────────────────────────── */
+    .theme-toggle {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+      font-family: 'Inter', sans-serif;
+    }
+    .theme-toggle:hover { color: var(--text); border-color: var(--accent); }
+    .theme-toggle .icon-dark  { display: block; }
+    .theme-toggle .icon-light { display: none;  }
+    html.light .theme-toggle .icon-dark  { display: none;  }
+    html.light .theme-toggle .icon-light { display: block; }
+
+    /* ─── Reset & Base ──────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 15px; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* ─── Sidebar ───────────────────────────────────────── */
+    .sidebar {
+      width: var(--sidebar-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0; left: 0;
+      height: 100vh;
+      z-index: 100;
+      padding: 0 0 24px;
+    }
+    .sidebar-logo {
+      padding: 24px 20px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sidebar-logo h2 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      letter-spacing: -0.02em;
+    }
+    .sidebar-logo span {
+      display: block;
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-top: 2px;
+      font-weight: 400;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .nav {
+      flex: 1;
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .nav-label {
+      font-size: 0.65rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 10px 8px 4px;
+      font-weight: 500;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+      color: var(--muted);
+      font-size: 0.875rem;
+      font-weight: 500;
+      border: none;
+      background: none;
+      width: 100%;
+      text-align: left;
+    }
+    .nav-item:hover { background: var(--surface2); color: var(--text); }
+    .nav-item.active {
+      background: rgba(108,142,247,0.12);
+      color: var(--accent);
+    }
+    .nav-item svg { flex-shrink: 0; opacity: 0.8; }
+    .nav-item.active svg { opacity: 1; }
+
+    .sidebar-footer {
+      padding: 16px 20px 0;
+      border-top: 1px solid var(--border);
+      font-size: 0.75rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    /* ─── Main Layout ───────────────────────────────────── */
+    .main {
+      margin-left: var(--sidebar-w);
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    .topbar {
+      padding: 18px 32px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .topbar-title { font-size: 1.05rem; font-weight: 600; }
+    .topbar-badge {
+      font-size: 0.72rem;
+      background: rgba(108,142,247,0.12);
+      color: var(--accent);
+      border: 1px solid rgba(108,142,247,0.25);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-weight: 500;
+    }
+
+    .content {
+      padding: 28px 32px;
+      flex: 1;
+    }
+
+    /* ─── Pages ─────────────────────────────────────────── */
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* ─── Cards ─────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+    }
+    .card-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 12px;
+    }
+
+    /* ─── Stat Cards ─────────────────────────────────────── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      position: relative;
+      overflow: hidden;
+    }
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+    }
+    .stat-card.total::before  { background: var(--accent); }
+    .stat-card.pos::before    { background: var(--pos); }
+    .stat-card.neg::before    { background: var(--neg); }
+    .stat-card.acc::before    { background: var(--accent2); }
+
+    .stat-label { font-size: 0.72rem; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+    .stat-value { font-size: 1.9rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+    .stat-value.total { color: var(--accent); }
+    .stat-value.pos   { color: var(--pos); }
+    .stat-value.neg   { color: var(--neg); }
+    .stat-value.acc   { color: var(--accent2); }
+    .stat-sub { font-size: 0.72rem; color: var(--muted); margin-top: 6px; }
+
+    /* ─── Charts Grid ────────────────────────────────────── */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .chart-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 20px 12px;
+    }
+    .chart-box h3 {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 10px;
+    }
+
+    /* ─── Upload Zone ────────────────────────────────────── */
+    .upload-zone {
+      border: 1.5px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      margin-bottom: 24px;
+      position: relative;
+    }
+    .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: rgba(108,142,247,0.04); }
+    .upload-zone input[type=file] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .upload-icon { font-size: 2rem; margin-bottom: 8px; }
+    .upload-zone p { color: var(--muted); font-size: 0.875rem; }
+    .upload-zone strong { color: var(--text); }
+    #upload-filename { margin-top: 6px; font-size: 0.8rem; color: var(--accent); font-family: 'DM Mono', monospace; }
+
+    /* ─── Buttons ────────────────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 9px 18px;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .btn:hover { opacity: 0.85; }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--accent); color: #0f1117; }
+    .btn-success { background: var(--pos); color: #0f1117; }
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ─── Progress Bar ───────────────────────────────────── */
+    .progress-wrap { background: var(--border); border-radius: 99px; height: 4px; overflow: hidden; margin-top: 12px; display: none; }
+    .progress-bar  { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); width: 0; transition: width 0.4s ease; border-radius: 99px; }
+
+    /* ─── Alert / Toast ─────────────────────────────────── */
+    .toast {
+      position: fixed; bottom: 28px; right: 28px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--pos);
+      padding: 12px 18px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      z-index: 999;
+      display: none;
+      max-width: 300px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+    .toast.error { border-left-color: var(--neg); }
+
+    /* ─── Text Predict ──────────────────────────────────── */
+    .predict-area {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      width: 100%;
+      padding: 14px;
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.9rem;
+      resize: vertical;
+      min-height: 100px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .predict-area:focus { border-color: var(--accent); }
+
+    .result-badge {
+      display: inline-block;
+      padding: 4px 14px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .result-badge.positif  { background: rgba(52,211,153,0.15); color: var(--pos); border: 1px solid rgba(52,211,153,0.3); }
+    .result-badge.negatif  { background: rgba(248,113,113,0.15); color: var(--neg); border: 1px solid rgba(248,113,113,0.3); }
+    .result-badge.netral   { background: rgba(251,191,36,0.15);  color: var(--neu); border: 1px solid rgba(251,191,36,0.3);  }
+
+    .predict-result-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .predict-result-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .predict-result-card .model-label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+    .predict-result-card .model-name  { font-size: 0.78rem; font-weight: 600; font-family: 'DM Mono', monospace; margin-bottom: 8px; color: var(--text); }
+    .cleaned-text { font-family: 'DM Mono', monospace; font-size: 0.78rem; color: var(--muted); background: var(--bg); border-radius: 6px; padding: 8px 10px; margin-top: 10px; word-break: break-all; }
+
+    /* ─── Eval Table ────────────────────────────────────── */
+    .eval-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    .eval-table th {
+      text-align: left;
+      padding: 8px 14px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+    }
+    .eval-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(37,44,64,0.6);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.82rem;
+    }
+    .eval-table tr:last-child td { border-bottom: none; }
+    .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .pill.good { background: rgba(52,211,153,0.12); color: var(--pos); }
+    .pill.mid  { background: rgba(251,191,36,0.12); color: var(--neu); }
+
+    /* ─── Responsive ─────────────────────────────────────── */
+    @media (max-width: 900px) {
+      .stats-grid { grid-template-columns: 1fr 1fr; }
+      .charts-grid { grid-template-columns: 1fr; }
+      .predict-result-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .sidebar { transform: translateX(-100%); transition: transform 0.2s; }
+      .sidebar.open { transform: none; }
+      .main { margin-left: 0; }
+      .stats-grid { grid-template-columns: 1fr 1fr; }
+      .content { padding: 16px; }
+    }
+
+    /* ─── Misc Utilities ─────────────────────────────────── */
+    .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    .section-header h2 { font-size: 1rem; font-weight: 600; }
+    .section-header p { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .divider { height: 1px; background: var(--border); margin: 24px 0; }
+    .empty-state { text-align: center; padding: 48px 24px; color: var(--muted); }
+    .empty-state svg { opacity: 0.3; margin-bottom: 12px; }
+    .empty-state p { font-size: 0.875rem; }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════ SIDEBAR ═══════════════ -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <h2>SentiScope</h2>
+    <span>Analisis Sentimen Teks</span>
+  </div>
+
+  <nav class="nav">
+    <span class="nav-label">Menu</span>
+
+    <button class="nav-item active" onclick="showPage('dashboard')">
+      <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+        <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+      </svg>
+      Dashboard
+    </button>
+
+    <button class="nav-item" onclick="showPage('upload')">
+      <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+      Upload & Analisis
+    </button>
+
+    <button class="nav-item" onclick="showPage('predict')">
+      <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
+      </svg>
+      Prediksi Teks
+    </button>
+
+    <button class="nav-item" onclick="showPage('evaluasi')">
+      <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+      </svg>
+      Evaluasi Model
+    </button>
+  </nav>
+
+  <div class="sidebar-footer">
+    NB &amp; SVM · TF-IDF<br />
+    Bahasa Indonesia
+  </div>
+</aside>
+
+<!-- ═══════════════ MAIN ═══════════════ -->
+<div class="main">
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div>
+      <div class="topbar-title" id="topbar-title">Dashboard</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <div id="data-badge" class="topbar-badge" style="display:none">0 data dimuat</div>
+      <button class="theme-toggle" onclick="toggleTheme()" title="Ganti tema">
+        <span class="icon-dark">
+          <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
+          </svg>
+        </span>
+        <span class="icon-light">
+          <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="5"/>
+            <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+            <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+          </svg>
+        </span>
+        <span id="theme-label">Light</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="content">
+
+    <!-- ══ PAGE: DASHBOARD ══ -->
+    <div id="page-dashboard" class="page active">
+      <div class="section-header">
+        <div>
+          <h2>Ringkasan Analisis</h2>
+          <p>Hasil klasifikasi Naive Bayes dan SVM dari data yang diupload</p>
+        </div>
+      </div>
+
+      <!-- Stat cards -->
+      <div class="stats-grid">
+        <div class="stat-card total">
+          <div class="stat-label">Total Data</div>
+          <div class="stat-value total" id="stat-total">—</div>
+          <div class="stat-sub">teks dianalisis</div>
+        </div>
+        <div class="stat-card pos">
+          <div class="stat-label" id="stat-pos-label">Positif</div>
+          <div class="stat-value pos" id="stat-pos">—</div>
+          <div class="stat-sub" id="stat-pos-model">—</div>
+        </div>
+        <div class="stat-card neg">
+          <div class="stat-label" id="stat-neg-label">Negatif</div>
+          <div class="stat-value neg" id="stat-neg">—</div>
+          <div class="stat-sub" id="stat-neg-model">—</div>
+        </div>
+        <div class="stat-card acc">
+          <div class="stat-label" id="stat-acc-label">Akurasi</div>
+          <div class="stat-value acc" id="stat-acc">—</div>
+          <div class="stat-sub" id="stat-acc-model">pada data uji</div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="charts-grid">
+        <div class="chart-box">
+          <h3>Distribusi Sentimen — Naive Bayes</h3>
+          <div id="chartNB" style="height:260px"></div>
+        </div>
+        <div class="chart-box">
+          <h3>Distribusi Sentimen — SVM</h3>
+          <div id="chartSVM" style="height:260px"></div>
+        </div>
+      </div>
+
+      <div class="chart-box">
+        <h3>Perbandingan Akurasi Model</h3>
+        <div id="chartAkurasi" style="height:200px"></div>
+      </div>
+
+      <!-- Empty state when no data -->
+      <div id="empty-dashboard" class="empty-state" style="margin-top:16px">
+        <svg width="48" height="48" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2"
+            d="M9 17v-2m3 2v-4m3 4v-6M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/>
+        </svg>
+        <p>Belum ada data. Upload file CSV terlebih dahulu<br />di halaman <strong style="color:var(--accent)">Upload &amp; Analisis</strong>.</p>
+      </div>
+    </div>
+
+    <!-- ══ PAGE: UPLOAD ══ -->
+    <div id="page-upload" class="page">
+      <div class="section-header">
+        <div>
+          <h2>Upload &amp; Analisis</h2>
+          <p>Upload file CSV dengan kolom <code style="color:var(--accent)">text</code> untuk dianalisis sentimennya</p>
+        </div>
+      </div>
+
+      <!-- Method Selector -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-title">Pilih Metode Analisis</div>
+        <div class="method-selector">
+          <div class="method-card" id="method-nb" onclick="selectMethod('nb')">
+            <div class="check">✓</div>
+            <div class="method-icon">🧮</div>
+            <div class="method-name">Naive Bayes</div>
+            <div class="method-desc">Probabilistik, cepat,<br/>cocok untuk teks pendek</div>
+          </div>
+          <div class="method-card" id="method-svm" onclick="selectMethod('svm')">
+            <div class="check">✓</div>
+            <div class="method-icon">📐</div>
+            <div class="method-name">SVM</div>
+            <div class="method-desc">Support Vector Machine,<br/>akurasi tinggi pada data kompleks</div>
+          </div>
+          <div class="method-card selected" id="method-keduanya" onclick="selectMethod('keduanya')">
+            <div class="check">✓</div>
+            <div class="method-icon">⚖️</div>
+            <div class="method-name">Keduanya</div>
+            <div class="method-desc">Bandingkan hasil NB<br/>dan SVM secara bersamaan</div>
+          </div>
+        </div>
+        <div style="font-size:0.78rem;color:var(--muted);display:flex;align-items:center;gap:6px;">
+          <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          Metode dipilih: <strong id="method-label-info" style="color:var(--accent)">Keduanya (NB + SVM)</strong>
+        </div>
+      </div>
+
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="fileInput" accept=".csv" onchange="onFileSelect(event)" />
+        <div class="upload-icon">📂</div>
+        <p><strong>Klik atau seret file CSV ke sini</strong></p>
+        <p>Format yang didukung: .csv (kolom wajib: <code>text</code>)</p>
+        <div id="upload-filename"></div>
+      </div>
+
+      <div style="display:flex; gap:12px; align-items:center;">
+        <button class="btn btn-primary" id="btnAnalisis" onclick="uploadFile()" disabled>
+          <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path d="M9 19V6l12-3v13M9 19c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zM21 16c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2z"/>
+          </svg>
+          Mulai Analisis
+        </button>
+        <button class="btn btn-outline" onclick="showPage('dashboard')">Lihat Dashboard</button>
+      </div>
+
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="card">
+        <div class="card-title">Format File yang Diharapkan</div>
+        <p style="font-size:0.85rem; color:var(--muted); margin-bottom:12px;">File CSV minimal harus memiliki kolom <code style="color:var(--accent)">text</code>. Kolom <code style="color:var(--accent)">label</code> bersifat opsional.</p>
+        <pre style="background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:14px; font-family:'DM Mono',monospace; font-size:0.8rem; color:var(--muted); overflow-x:auto;">text,label
+"Pelayanannya sangat bagus!",positif
+"Produknya mengecewakan.",negatif
+"Biasa saja, tidak ada yang spesial.",netral</pre>
+      </div>
+    </div>
+
+    <!-- ══ PAGE: PREDIKSI ══ -->
+    <div id="page-predict" class="page">
+      <div class="section-header">
+        <div>
+          <h2>Prediksi Teks</h2>
+          <p>Masukkan teks bebas untuk diprediksi sentimennya secara langsung</p>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-title">Pilih Metode Prediksi</div>
+        <div class="method-selector">
+          <div class="method-card" id="pred-method-nb" onclick="selectPredMethod('nb')">
+            <div class="check">✓</div>
+            <div class="method-icon">🧮</div>
+            <div class="method-name">Naive Bayes</div>
+            <div class="method-desc">Hanya gunakan model NB</div>
+          </div>
+          <div class="method-card" id="pred-method-svm" onclick="selectPredMethod('svm')">
+            <div class="check">✓</div>
+            <div class="method-icon">📐</div>
+            <div class="method-name">SVM</div>
+            <div class="method-desc">Hanya gunakan model SVM</div>
+          </div>
+          <div class="method-card selected" id="pred-method-keduanya" onclick="selectPredMethod('keduanya')">
+            <div class="check">✓</div>
+            <div class="method-icon">⚖️</div>
+            <div class="method-name">Keduanya</div>
+            <div class="method-desc">Tampilkan hasil NB dan SVM</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-title">Masukkan Teks</div>
+        <textarea id="inputTeks" class="predict-area"
+          placeholder="Contoh: Produk ini sangat memuaskan, kualitasnya jauh melebihi harganya..."></textarea>
+        <div style="margin-top:12px; display:flex; gap:10px;">
+          <button class="btn btn-success" onclick="prediksiTeks()">
+            <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <polygon points="5 3 19 12 5 21 5 3"/>
+            </svg>
+            Prediksi Sekarang
+          </button>
+          <button class="btn btn-outline" onclick="document.getElementById('inputTeks').value=''; document.getElementById('hasilPrediksi').innerHTML=''">Bersihkan</button>
+        </div>
+      </div>
+
+      <div id="hasilPrediksi"></div>
+    </div>
+
+    <!-- ══ PAGE: EVALUASI ══ -->
+    <div id="page-evaluasi" class="page">
+      <div class="section-header">
+        <div>
+          <h2>Evaluasi Model</h2>
+          <p>Metrik performa Naive Bayes dan SVM berdasarkan data uji</p>
+        </div>
+      </div>
+
+      <div class="charts-grid" style="margin-bottom:16px">
+        <div class="chart-box">
+          <h3>Confusion Matrix — Naive Bayes</h3>
+          <div id="cmNB" style="height:260px"></div>
+        </div>
+        <div class="chart-box">
+          <h3>Confusion Matrix — SVM</h3>
+          <div id="cmSVM" style="height:260px"></div>
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="card">
+          <div class="card-title">Classification Report — Naive Bayes</div>
+          <div id="reportNB">
+            <div class="empty-state"><p>Muat data terlebih dahulu</p></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Classification Report — SVM</div>
+          <div id="reportSVM">
+            <div class="empty-state"><p>Muat data terlebih dahulu</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /main -->
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+/* ─── Theme Toggle ─────────────────────────────── */
+function toggleTheme() {
+  const isLight = document.documentElement.classList.toggle('light');
+  document.getElementById('theme-label').textContent = isLight ? 'Dark' : 'Light';
+  localStorage.setItem('theme', isLight ? 'light' : 'dark');
+  // Re-render charts with correct colors if data loaded
+  const badge = document.getElementById('data-badge');
+  if (badge.style.display !== 'none') {
+    loadStats();
+    loadEvaluasi();
+  }
+}
+
+/* ─── Navigation ───────────────────────────────── */
+const titles = {
+  dashboard: 'Dashboard',
+  upload: 'Upload & Analisis',
+  predict: 'Prediksi Teks',
+  evaluasi: 'Evaluasi Model',
+};
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(b => {
+    if (b.getAttribute('onclick')?.includes(name)) b.classList.add('active');
+  });
+  document.getElementById('topbar-title').textContent = titles[name] || name;
+}
+
+/* ─── Toast ────────────────────────────────────── */
+function showToast(msg, type = 'ok') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast' + (type === 'error' ? ' error' : '');
+  t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 3500);
+}
+
+/* ─── Method Selector (Upload page) ───────────── */
+let selectedMethod     = 'keduanya';
+let selectedPredMethod = 'keduanya';
+
+const methodLabels = {
+  nb       : 'Naive Bayes saja',
+  svm      : 'SVM saja',
+  keduanya : 'Keduanya (NB + SVM)',
+};
+
+function selectMethod(m) {
+  selectedMethod = m;
+  ['nb','svm','keduanya'].forEach(k => {
+    document.getElementById('method-' + k).classList.toggle('selected', k === m);
+  });
+  document.getElementById('method-label-info').textContent = methodLabels[m];
+}
+
+function selectPredMethod(m) {
+  selectedPredMethod = m;
+  ['nb','svm','keduanya'].forEach(k => {
+    document.getElementById('pred-method-' + k).classList.toggle('selected', k === m);
+  });
+}
+
+/* ─── Upload ───────────────────────────────────── */
+function onFileSelect(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  document.getElementById('upload-filename').textContent = '📄 ' + file.name;
+  document.getElementById('btnAnalisis').disabled = false;
+}
+
+async function uploadFile() {
+  const fileInput = document.getElementById('fileInput');
+  const file = fileInput.files[0];
+  if (!file) { showToast('Pilih file terlebih dahulu', 'error'); return; }
+
+  const btn = document.getElementById('btnAnalisis');
+  btn.disabled = true;
+  btn.textContent = 'Menganalisis...';
+
+  const pw = document.getElementById('progressWrap');
+  const pb = document.getElementById('progressBar');
+  pw.style.display = 'block';
+  pb.style.width = '30%';
+
+  const form = new FormData();
+  form.append('file', file);
+  form.append('metode', selectedMethod);   // ← kirim metode ke backend
+
+  try {
+    const res = await fetch('/api/upload', { method: 'POST', body: form });
+    pb.style.width = '70%';
+    const data = await res.json();
+    pb.style.width = '100%';
+    setTimeout(() => { pw.style.display = 'none'; pb.style.width = '0'; }, 600);
+
+    showToast(`✓ ${data.total} data dianalisis dengan ${methodLabels[data.metode]}`);
+    document.getElementById('data-badge').textContent = data.total + ' data · ' + methodLabels[data.metode];
+    document.getElementById('data-badge').style.display = 'block';
+    loadStats();
+    loadEvaluasi();
+    showPage('dashboard');
+  } catch(e) {
+    showToast('Gagal menganalisis file', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `<svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+      <path d="M9 19V6l12-3v13M9 19c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zM21 16c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2z"/></svg>
+      Mulai Analisis`;
+  }
+}
+
+/* ─── Plotly Theme ─────────────────────────────── */
+const plotLayout = (extra = {}) => {
+  const isLight = document.documentElement.classList.contains('light');
+  const gridColor = isLight ? '#dde1f0' : '#252c40';
+  const tickColor = isLight ? '#6b7280' : '#7c87a0';
+  return {
+    paper_bgcolor: 'transparent',
+    plot_bgcolor:  'transparent',
+    font: { color: tickColor, family: 'Inter, sans-serif', size: 12 },
+    margin: { t: 10, b: 30, l: 40, r: 10 },
+    xaxis: { gridcolor: gridColor, linecolor: gridColor, tickfont: { color: tickColor } },
+    yaxis: { gridcolor: gridColor, linecolor: gridColor, tickfont: { color: tickColor } },
+    ...extra,
+  };
+};
+const config = { displayModeBar: false, responsive: true };
+const sentColors = { positif: '#34d399', negatif: '#f87171', netral: '#fbbf24', default: '#6c8ef7' };
+function getColor(label) { return sentColors[label?.toLowerCase()] || sentColors.default; }
+
+/* ─── Load Stats ───────────────────────────────── */
+async function loadStats() {
+  const res = await fetch('/api/stats');
+  const d   = await res.json();
+  if (d.error) return;
+
+  document.getElementById('empty-dashboard').style.display = 'none';
+  document.getElementById('stat-total').textContent = d.total;
+
+  const metode = d.metode || 'keduanya';
+  const isLight    = document.documentElement.classList.contains('light');
+  const pieLineColor = isLight ? '#f0f2f8' : '#181c27';
+  const textColor    = isLight ? '#1a1f36' : '#e8eaf0';
+
+  // Tentukan sumber data untuk stat cards
+  const srcData = metode === 'svm' ? d.svm : d.nb;
+  const srcAcc  = metode === 'svm' ? d.svm_accuracy : d.nb_accuracy;
+  const srcName = metode === 'svm' ? 'SVM' : 'Naive Bayes';
+
+  document.getElementById('stat-pos-label').textContent = 'Positif (' + srcName + ')';
+  document.getElementById('stat-neg-label').textContent = 'Negatif (' + srcName + ')';
+  document.getElementById('stat-acc-label').textContent = 'Akurasi ' + srcName;
+  document.getElementById('stat-pos-model').textContent = srcName;
+  document.getElementById('stat-neg-model').textContent = srcName;
+
+  if (srcData) {
+    const posVal = srcData.positif ?? srcData.Positif ?? 0;
+    const negVal = srcData.negatif ?? srcData.Negatif ?? 0;
+    document.getElementById('stat-pos').textContent = posVal;
+    document.getElementById('stat-neg').textContent = negVal;
+  }
+  document.getElementById('stat-acc').textContent = srcAcc ? Math.round(srcAcc * 100) + '%' : '—';
+
+  // Tampilkan / sembunyikan chart boxes sesuai metode
+  const showNB  = metode === 'nb'  || metode === 'keduanya';
+  const showSVM = metode === 'svm' || metode === 'keduanya';
+
+  const boxNB  = document.getElementById('chartNB').closest('.chart-box');
+  const boxSVM = document.getElementById('chartSVM').closest('.chart-box');
+  boxNB.style.display  = showNB  ? '' : 'none';
+  boxSVM.style.display = showSVM ? '' : 'none';
+
+  // Jika hanya satu, buat chart full width
+  const chartsGrid = boxNB.parentElement;
+  chartsGrid.style.gridTemplateColumns = (showNB && showSVM) ? '1fr 1fr' : '1fr';
+
+  if (showNB && d.nb) {
+    const nbLabels = Object.keys(d.nb);
+    Plotly.newPlot('chartNB', [{
+      type: 'pie', hole: 0.55,
+      labels: nbLabels, values: Object.values(d.nb),
+      marker: { colors: nbLabels.map(getColor), line: { color: pieLineColor, width: 2 } },
+      textfont: { color: textColor },
+    }], plotLayout({ showlegend: true, legend: { orientation: 'h', y: -0.1 } }), config);
+  }
+
+  if (showSVM && d.svm) {
+    const svmLabels = Object.keys(d.svm);
+    Plotly.newPlot('chartSVM', [{
+      type: 'pie', hole: 0.55,
+      labels: svmLabels, values: Object.values(d.svm),
+      marker: { colors: svmLabels.map(getColor), line: { color: pieLineColor, width: 2 } },
+      textfont: { color: textColor },
+    }], plotLayout({ showlegend: true, legend: { orientation: 'h', y: -0.1 } }), config);
+  }
+
+  // Accuracy bar — hanya tampilkan model yang aktif
+  const accBox = document.getElementById('chartAkurasi').closest('.chart-box');
+  if (metode === 'keduanya') {
+    accBox.style.display = '';
+    Plotly.newPlot('chartAkurasi', [{
+      type: 'bar', orientation: 'h',
+      x: [d.nb_accuracy * 100, d.svm_accuracy * 100],
+      y: ['Naive Bayes', 'SVM'],
+      marker: { color: ['#6c8ef7', '#a78bfa'] },
+      text: [Math.round(d.nb_accuracy * 100) + '%', Math.round(d.svm_accuracy * 100) + '%'],
+      textposition: 'outside',
+      textfont: { color: textColor },
+    }], plotLayout({ xaxis: { range: [0, 110], ticksuffix: '%' } }), config);
+  } else {
+    // Satu model saja — bar chart tidak informatif jika hanya 1 item, sembunyikan
+    accBox.style.display = 'none';
+  }
+}
+
+/* ─── Load Evaluasi ────────────────────────────── */
+async function loadEvaluasi() {
+  const res = await fetch('/api/evaluasi');
+  const d   = await res.json();
+  if (!d.nb_cm && !d.svm_cm) return;
+
+  const metode   = d.metode || 'keduanya';
+  const showNB   = metode === 'nb'  || metode === 'keduanya';
+  const showSVM  = metode === 'svm' || metode === 'keduanya';
+
+  // Tampilkan / sembunyikan panel confusion matrix
+  const cmNBBox  = document.getElementById('cmNB').closest('.chart-box');
+  const cmSVMBox = document.getElementById('cmSVM').closest('.chart-box');
+  cmNBBox.style.display  = showNB  ? '' : 'none';
+  cmSVMBox.style.display = showSVM ? '' : 'none';
+  cmNBBox.parentElement.style.gridTemplateColumns = (showNB && showSVM) ? '1fr 1fr' : '1fr';
+
+  // Tampilkan / sembunyikan panel report
+  const repNBBox  = document.getElementById('reportNB').closest('.card');
+  const repSVMBox = document.getElementById('reportSVM').closest('.card');
+  repNBBox.style.display  = showNB  ? '' : 'none';
+  repSVMBox.style.display = showSVM ? '' : 'none';
+  repNBBox.parentElement.style.gridTemplateColumns = (showNB && showSVM) ? '1fr 1fr' : '1fr';
+
+  const labels = d.labels || [];
+  function drawCM(elId, cm) {
+    const isLight = document.documentElement.classList.contains('light');
+    const cmBg = isLight ? '#f0f2f8' : '#181c27';
+    Plotly.newPlot(elId, [{
+      type: 'heatmap', z: cm,
+      x: labels, y: labels,
+      colorscale: [[0, cmBg],[0.5,'#3b4fd9'],[1,'#6c8ef7']],
+      text: cm.map(row => row.map(v => String(v))),
+      texttemplate: '%{text}',
+      showscale: false,
+    }], plotLayout({ margin: { t: 10, b: 50, l: 60, r: 10 } }), config);
+  }
+  if (showNB  && d.nb_cm)  drawCM('cmNB',  d.nb_cm);
+  if (showSVM && d.svm_cm) drawCM('cmSVM', d.svm_cm);
+
+  function buildTable(report) {
+    const skip = ['accuracy','macro avg','weighted avg'];
+    let rows = '';
+    for (const [lbl, vals] of Object.entries(report)) {
+      if (skip.includes(lbl)) continue;
+      const prec = (vals.precision * 100).toFixed(1);
+      const rec  = (vals.recall * 100).toFixed(1);
+      const f1   = (vals['f1-score'] * 100).toFixed(1);
+      rows += `<tr>
+        <td style="color:var(--text);font-weight:500">${lbl}</td>
+        <td>${prec}%</td><td>${rec}%</td><td>${f1}%</td>
+        <td>${vals.support ?? '—'}</td>
+      </tr>`;
+    }
+    const wa = report['weighted avg'];
+    if (wa) rows += `<tr style="border-top:1px solid var(--border)">
+      <td style="color:var(--muted)">weighted avg</td>
+      <td>${(wa.precision*100).toFixed(1)}%</td>
+      <td>${(wa.recall*100).toFixed(1)}%</td>
+      <td>${(wa['f1-score']*100).toFixed(1)}%</td>
+      <td>${wa.support ?? '—'}</td>
+    </tr>`;
+    return `<table class="eval-table">
+      <thead><tr><th>Label</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+  }
+  if (showNB  && d.nb_report)  document.getElementById('reportNB').innerHTML  = buildTable(d.nb_report);
+  if (showSVM && d.svm_report) document.getElementById('reportSVM').innerHTML = buildTable(d.svm_report);
+}
+
+/* ─── Prediksi Teks ────────────────────────────── */
+async function prediksiTeks() {
+  const teks = document.getElementById('inputTeks').value.trim();
+  if (!teks) { showToast('Masukkan teks terlebih dahulu', 'error'); return; }
+
+  const res = await fetch('/api/predict-teks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ teks, metode: selectedPredMethod }),
+  });
+  const d = await res.json();
+
+  function badge(label) {
+    const cls = label?.toLowerCase();
+    return `<span class="result-badge ${cls}">${label}</span>`;
+  }
+
+  let cards = '';
+  if (selectedPredMethod === 'nb' || selectedPredMethod === 'keduanya') {
+    cards += `<div class="predict-result-card">
+      <div class="model-label">Model</div>
+      <div class="model-name">Naive Bayes</div>
+      <div>Hasil: ${badge(d.naive_bayes)}</div>
+    </div>`;
+  }
+  if (selectedPredMethod === 'svm' || selectedPredMethod === 'keduanya') {
+    cards += `<div class="predict-result-card">
+      <div class="model-label">Model</div>
+      <div class="model-name">Support Vector Machine</div>
+      <div>Hasil: ${badge(d.svm)}</div>
+    </div>`;
+  }
+
+  const gridCols = selectedPredMethod === 'keduanya' ? '1fr 1fr' : '1fr';
+  document.getElementById('hasilPrediksi').innerHTML = `
+    <div class="predict-result-grid" style="grid-template-columns:${gridCols}">${cards}</div>
+    <div class="cleaned-text" style="margin-top:12px">
+      <span style="color:var(--accent);font-size:0.7rem;text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:4px;">Teks setelah preprocessing</span>
+      ${d.teks_bersih || '—'}
+    </div>`;
+}
+
+/* ─── Init ─────────────────────────────────────── */
+window.addEventListener('DOMContentLoaded', () => {
+  // Restore saved theme
+  if (localStorage.getItem('theme') === 'light') {
+    document.documentElement.classList.add('light');
+    document.getElementById('theme-label').textContent = 'Dark';
+  }
+
+  // Try load existing stats on page load
+  fetch('/api/stats').then(r => r.json()).then(d => {
+    if (!d.error) {
+      document.getElementById('data-badge').textContent = d.total + ' data dimuat';
+      document.getElementById('data-badge').style.display = 'block';
+      loadStats();
+      loadEvaluasi();
+    }
+  }).catch(() => {});
+});
+</script>
+</body>
+</html>
